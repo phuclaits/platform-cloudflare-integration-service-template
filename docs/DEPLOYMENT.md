@@ -6,8 +6,8 @@
 | ------- | ----------------------------- | ---------------- | -------------- |
 | local   | `wrangler dev`                | —                | tắt            |
 | dev     | `integration-service-dev`     | `develop`        | tắt            |
-| staging | `integration-service-staging` | `main`           | tắt            |
-| prod    | `integration-service-prod`    | git tag (manual) | `*/15 * * * *` |
+| staging | `integration-service-staging` | `master`         | tắt            |
+| prod    | `integration-service-prod`    | tag `v*`         | `*/15 * * * *` |
 
 ## 1. Tạo Queues (1 lần cho mỗi env)
 
@@ -21,24 +21,49 @@ npx wrangler login
 for s in dev staging prod; do for q in events events-dlq outbound; do npx wrangler queues create integration-$q-$s; done; done
 ```
 
-## 2. Secrets
+## 2. Deploy tự động bằng GitHub Actions (khuyến nghị)
+
+Workflow: [.github/workflows/ci.yml](../.github/workflows/ci.yml).
+
+| Sự kiện                     | Job                                     |
+| --------------------------- | --------------------------------------- |
+| Pull request                | `verify` (lint, typecheck, test, build) |
+| Push `develop`              | `verify` → deploy **dev**               |
+| Push `master`               | `verify` → deploy **staging**           |
+| Push tag `v*` (vd `v1.0.0`) | `verify` → deploy **prod**              |
+
+### Cấu hình trên GitHub (1 lần)
+
+**a. Repository secrets** — Settings → Secrets and variables → Actions → New repository secret:
+
+| Secret                  | Lấy ở đâu                                                                                       |
+| ----------------------- | ----------------------------------------------------------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN`  | Cloudflare Dashboard → My Profile → API Tokens → Create Token → mẫu **Edit Cloudflare Workers** |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare Dashboard → Workers & Pages (cột bên phải)                                           |
+
+**b. Environments** — Settings → Environments → tạo `dev`, `staging`, `prod`. Trong mỗi env, thêm secret `INTERNAL_API_TOKEN` (mỗi env một giá trị riêng, sinh bằng `openssl rand -hex 32`). Workflow sẽ tự đẩy secret này lên Worker mỗi lần deploy, không cần `wrangler secret put` bằng tay.
+
+**c. Bảo vệ prod** — trong Environment `prod`, bật **Required reviewers**. Khi đó deploy prod sẽ chờ người được chỉ định approve.
+
+### Release prod
 
 ```bash
-npx wrangler secret put INTERNAL_API_TOKEN --env prod
+git tag v1.0.0
 ```
 
-Lặp lại cho `--env dev` và `--env staging`.
+```bash
+git push origin v1.0.0
+```
 
-## 3. Deploy
+## 3. Deploy thủ công từ máy (khi cần)
 
 ```bash
 npm run deploy:dev
 ```
 
-CI/CD ([.gitlab-ci.yml](../.gitlab-ci.yml)): `verify` (lint, typecheck, test, build) → `deploy:<env>`. Cần 2 biến CI:
-
-- `CLOUDFLARE_API_TOKEN` (quyền Workers Scripts:Edit, Queues:Edit)
-- `CLOUDFLARE_ACCOUNT_ID`
+```bash
+npx wrangler secret put INTERNAL_API_TOKEN --env dev
+```
 
 ## 4. Nhận outbound event ở service khác
 

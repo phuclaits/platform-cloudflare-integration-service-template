@@ -1,0 +1,65 @@
+# CI/CD cho Cloudflare Workers
+#
+#   pull_request        → verify
+#   push develop        → verify → deploy dev
+#   push master         → verify → deploy staging
+#   push tag v*         → verify → deploy prod (cần approve nếu Environment "prod" bật Required reviewers)
+#
+# Cấu hình trên GitHub (Settings → Secrets and variables → Actions):
+#   Repository secrets : CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
+#   Environments       : dev, staging, prod — mỗi env có secret INTERNAL_API_TOKEN riêng
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [develop, master]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  deploy:
+    needs: verify
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ startsWith(github.ref, 'refs/tags/') && 'prod' || github.ref_name == 'master' && 'staging' || 'dev' }}
+      url: ${{ steps.deploy.outputs.deployment-url }}
+    concurrency:
+      group: deploy-${{ startsWith(github.ref, 'refs/tags/') && 'prod' || github.ref_name == 'master' && 'staging' || 'dev' }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Deploy to Cloudflare
+        id: deploy
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          environment: ${{ startsWith(github.ref, 'refs/tags/') && 'prod' || github.ref_name == 'master' && 'staging' || 'dev' }}
+          # Đồng bộ secret từ GitHub Environment lên Worker mỗi lần deploy
+          secrets: |
+            INTERNAL_API_TOKEN
+        env:
+          INTERNAL_API_TOKEN: ${{ secrets.INTERNAL_API_TOKEN }}

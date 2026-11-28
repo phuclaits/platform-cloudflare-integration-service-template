@@ -44,7 +44,7 @@ Mọi event dùng chung envelope **CloudEvents 1.0**, xem [docs/EVENT_CONTRACTS.
 │   └── utils/errors.ts         # RetryableError / ValidationError → retry hay bỏ
 ├── test/index.spec.ts          # Vitest chạy trong workerd (Miniflare)
 ├── docs/                       # EVENT_CONTRACTS.md, DEPLOYMENT.md
-├── .gitlab-ci.yml              # verify → deploy dev/staging/prod
+├── .github/workflows/ci.yml    # GitHub Actions: verify → deploy dev/staging/prod
 └── .dev.vars.example           # secrets local
 ```
 
