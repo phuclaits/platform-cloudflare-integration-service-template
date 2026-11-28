@@ -1,0 +1,98 @@
+// Integration Service Template — Cloudflare Workers
+//
+//   vars             : cấu hình không bí mật (secrets dùng `wrangler secret put`)
+//   queues           : EVENTS_QUEUE (xử lý nội bộ, có DLQ) + OUTBOUND_QUEUE (phát kết quả cho Worker khác)
+//   triggers.crons   : chỉ khai báo ở env.prod
+//
+// Top-level = local (wrangler dev / vitest). Lưu ý: vars/bindings/triggers
+// KHÔNG kế thừa xuống env.* nên phải khai báo lại ở từng env.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "integration-service",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-20",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+
+  "vars": { "STAGE": "local", "SERVICE": "integration-service", "LOG_LEVEL": "debug" },
+  "queues": {
+    "producers": [
+      { "binding": "EVENTS_QUEUE", "queue": "integration-events-local" },
+      { "binding": "OUTBOUND_QUEUE", "queue": "integration-outbound-local" },
+    ],
+    "consumers": [
+      {
+        "queue": "integration-events-local",
+        "max_batch_size": 10,
+        "max_retries": 5,
+        "dead_letter_queue": "integration-events-dlq-local",
+      },
+      { "queue": "integration-events-dlq-local", "max_batch_size": 10, "max_retries": 3 },
+    ],
+  },
+  "triggers": { "crons": [] },
+
+  "env": {
+    "dev": {
+      "name": "integration-service-dev",
+      "vars": { "STAGE": "dev", "SERVICE": "integration-service", "LOG_LEVEL": "debug" },
+      "queues": {
+        "producers": [
+          { "binding": "EVENTS_QUEUE", "queue": "integration-events-dev" },
+          { "binding": "OUTBOUND_QUEUE", "queue": "integration-outbound-dev" },
+        ],
+        "consumers": [
+          {
+            "queue": "integration-events-dev",
+            "max_batch_size": 10,
+            "max_retries": 5,
+            "dead_letter_queue": "integration-events-dlq-dev",
+          },
+          { "queue": "integration-events-dlq-dev", "max_batch_size": 10, "max_retries": 3 },
+        ],
+      },
+      "triggers": { "crons": [] },
+    },
+    "staging": {
+      "name": "integration-service-staging",
+      "vars": { "STAGE": "staging", "SERVICE": "integration-service", "LOG_LEVEL": "info" },
+      "queues": {
+        "producers": [
+          { "binding": "EVENTS_QUEUE", "queue": "integration-events-staging" },
+          { "binding": "OUTBOUND_QUEUE", "queue": "integration-outbound-staging" },
+        ],
+        "consumers": [
+          {
+            "queue": "integration-events-staging",
+            "max_batch_size": 10,
+            "max_retries": 5,
+            "dead_letter_queue": "integration-events-dlq-staging",
+          },
+          { "queue": "integration-events-dlq-staging", "max_batch_size": 10, "max_retries": 3 },
+        ],
+      },
+      "triggers": { "crons": [] },
+    },
+    "prod": {
+      "name": "integration-service-prod",
+      "vars": { "STAGE": "prod", "SERVICE": "integration-service", "LOG_LEVEL": "info" },
+      "queues": {
+        "producers": [
+          { "binding": "EVENTS_QUEUE", "queue": "integration-events-prod" },
+          { "binding": "OUTBOUND_QUEUE", "queue": "integration-outbound-prod" },
+        ],
+        "consumers": [
+          {
+            "queue": "integration-events-prod",
+            "max_batch_size": 10,
+            "max_retries": 8,
+            "dead_letter_queue": "integration-events-dlq-prod",
+          },
+          { "queue": "integration-events-dlq-prod", "max_batch_size": 10, "max_retries": 3 },
+        ],
+      },
+      // Chỉ prod chạy cron
+      "triggers": { "crons": ["*/15 * * * *"] },
+    },
+  },
+}

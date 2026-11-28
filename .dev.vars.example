@@ -1,0 +1,2 @@
+# Copy thành .dev.vars để chạy `npm run dev` (KHÔNG commit). Staging/prod: `wrangler secret put`.
+INTERNAL_API_TOKEN=local-internal-token

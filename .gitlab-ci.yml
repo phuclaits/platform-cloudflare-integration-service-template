@@ -1,0 +1,46 @@
+# CI variables cần có (Settings → CI/CD → Variables, masked + protected):
+#   CLOUDFLARE_API_TOKEN   (quyền: Workers Scripts:Edit, Queues:Edit)
+#   CLOUDFLARE_ACCOUNT_ID
+image: node:22
+
+stages: [verify, deploy]
+
+cache:
+  key: { files: [package-lock.json] }
+  paths: [.npm/]
+
+.install: &install
+  - npm ci --cache .npm --prefer-offline
+
+verify:
+  stage: verify
+  script:
+    - *install
+    - npm run lint
+    - npm run typecheck
+    - npm test
+    - npm run build
+
+.deploy:
+  stage: deploy
+  script:
+    - *install
+    - npx wrangler deploy --env $STAGE
+
+deploy:dev:
+  extends: .deploy
+  variables: { STAGE: dev }
+  environment: dev
+  rules: [{ if: '$CI_COMMIT_BRANCH == "develop"' }]
+
+deploy:staging:
+  extends: .deploy
+  variables: { STAGE: staging }
+  environment: staging
+  rules: [{ if: '$CI_COMMIT_BRANCH == "main"' }]
+
+deploy:prod:
+  extends: .deploy
+  variables: { STAGE: prod }
+  environment: prod
+  rules: [{ if: "$CI_COMMIT_TAG", when: manual }]
